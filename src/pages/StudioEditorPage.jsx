@@ -366,9 +366,18 @@ export default function StudioEditorPage({
   ];
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 h-full items-start">
+    <div className="flex flex-col lg:grid lg:grid-cols-12 gap-6 h-full items-start">
+      {/* Center panel: Image Preview (on mobile, preview appears right at the top for intuitive editing) */}
+      <div className="w-full lg:col-span-5 h-[340px] sm:h-[450px] lg:h-[580px] order-1 lg:order-2">
+        <ImagePreview
+          originalUrl={activeImage.previewUrl}
+          processedUrl={processedResult?.previewUrl}
+          isProcessing={isProcessing}
+        />
+      </div>
+
       {/* Left panel: Multi-Tool Settings */}
-      <div className="lg:col-span-4 space-y-4">
+      <div className="w-full lg:col-span-4 space-y-4 order-2 lg:order-1">
         {/* Multi-tool Tab Bar */}
         <div className="grid grid-cols-3 gap-1 p-1 bg-slate-200/70 dark:bg-slate-800 rounded-2xl text-xs font-semibold">
           {TOOL_TABS.map((tab) => {
@@ -879,17 +888,8 @@ export default function StudioEditorPage({
         </div>
       </div>
 
-      {/* Center panel: Image Preview */}
-      <div className="lg:col-span-5 h-[580px]">
-        <ImagePreview
-          originalUrl={activeImage.previewUrl}
-          processedUrl={processedResult?.previewUrl}
-          isProcessing={isProcessing}
-        />
-      </div>
-
       {/* Right panel: Details & Active Modifications */}
-      <div className="lg:col-span-3 space-y-4">
+      <div className="w-full lg:col-span-3 space-y-4 order-3">
         <ImageInfo
           activeImage={activeImage}
           processedResult={processedResult}

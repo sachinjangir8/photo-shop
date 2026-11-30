@@ -85,9 +85,18 @@ export default function CompressPage({
   }
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 h-full items-start">
+    <div className="flex flex-col lg:grid lg:grid-cols-12 gap-6 h-full items-start">
+      {/* Center panel: Image Preview */}
+      <div className="w-full lg:col-span-5 h-[340px] sm:h-[450px] lg:h-[560px] order-1 lg:order-2">
+        <ImagePreview
+          originalUrl={activeImage.previewUrl}
+          processedUrl={processedResult?.previewUrl}
+          isProcessing={isProcessing}
+        />
+      </div>
+
       {/* Left panel: Settings */}
-      <div className="lg:col-span-4 space-y-4">
+      <div className="w-full lg:col-span-4 space-y-4 order-2 lg:order-1">
         <CompressionControls
           originalSize={activeImage.size}
           mimeType={activeImage.type}
@@ -100,17 +109,8 @@ export default function CompressPage({
         />
       </div>
 
-      {/* Center panel: Image Preview */}
-      <div className="lg:col-span-5 h-[560px]">
-        <ImagePreview
-          originalUrl={activeImage.previewUrl}
-          processedUrl={processedResult?.previewUrl}
-          isProcessing={isProcessing}
-        />
-      </div>
-
       {/* Right panel: Details */}
-      <div className="lg:col-span-3 space-y-4">
+      <div className="w-full lg:col-span-3 space-y-4 order-3">
         <ImageInfo
           activeImage={activeImage}
           processedResult={processedResult}

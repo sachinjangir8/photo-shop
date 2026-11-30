@@ -105,23 +105,23 @@ export default function Dashboard({
   return (
     <div className="space-y-8 max-w-6xl mx-auto">
       {/* Hero Banner */}
-      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-indigo-900 via-indigo-800 to-purple-900 text-white p-8 md:p-10 shadow-xl shadow-indigo-950/10">
-        <div className="relative z-10 max-w-2xl space-y-4">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 backdrop-blur-md border border-white/20 text-xs font-medium text-indigo-100">
+      <div className="relative overflow-hidden rounded-2xl sm:rounded-3xl bg-gradient-to-r from-indigo-900 via-indigo-800 to-purple-900 text-white p-5 sm:p-8 md:p-10 shadow-xl shadow-indigo-950/10">
+        <div className="relative z-10 max-w-2xl space-y-3 sm:space-y-4">
+          <div className="inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1 rounded-full bg-white/10 backdrop-blur-md border border-white/20 text-[11px] sm:text-xs font-medium text-indigo-100">
             <Sparkles className="w-3.5 h-3.5 text-amber-300" />
             Fast, Free & Unlimited Local Processing
           </div>
-          <h2 className="text-3xl md:text-4xl font-extrabold tracking-tight">
+          <h2 className="text-xl sm:text-3xl md:text-4xl font-extrabold tracking-tight leading-tight">
             Professional Image Suite for Forms, Exams & Web
           </h2>
-          <p className="text-indigo-100 text-sm md:text-base leading-relaxed">
+          <p className="text-indigo-100 text-xs sm:text-sm md:text-base leading-relaxed">
             Resize, compress to exact KB limits, crop for government portals (DSSSB, SSC, UPSC), and convert image formats locally on your device without server uploads.
           </p>
         </div>
 
         {/* Decorative background glows */}
-        <div className="absolute right-0 top-0 -mt-10 -mr-10 w-96 h-96 bg-purple-500/20 rounded-full blur-3xl pointer-events-none" />
-        <div className="absolute right-40 bottom-0 w-64 h-64 bg-indigo-500/20 rounded-full blur-2xl pointer-events-none" />
+        <div className="absolute right-0 top-0 -mt-10 -mr-10 w-64 sm:w-96 h-64 sm:h-96 bg-purple-500/20 rounded-full blur-3xl pointer-events-none" />
+        <div className="absolute right-40 bottom-0 w-48 sm:w-64 h-48 sm:h-64 bg-indigo-500/20 rounded-full blur-2xl pointer-events-none" />
       </div>
 
       {/* Upload Zone */}

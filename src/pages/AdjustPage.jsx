@@ -105,9 +105,18 @@ export default function AdjustPage({
   }
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 h-full items-start">
+    <div className="flex flex-col lg:grid lg:grid-cols-12 gap-6 h-full items-start">
+      {/* Center panel: Image Preview */}
+      <div className="w-full lg:col-span-5 h-[340px] sm:h-[450px] lg:h-[560px] order-1 lg:order-2">
+        <ImagePreview
+          originalUrl={activeImage.previewUrl}
+          processedUrl={processedResult?.previewUrl}
+          isProcessing={isProcessing}
+        />
+      </div>
+
       {/* Left panel: Sliders */}
-      <div className="lg:col-span-4 space-y-4">
+      <div className="w-full lg:col-span-4 space-y-4 order-2 lg:order-1">
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm space-y-4">
           <div className="flex items-center justify-between">
             <h4 className="font-semibold text-sm text-slate-900 dark:text-white flex items-center gap-2">
@@ -241,17 +250,8 @@ export default function AdjustPage({
         />
       </div>
 
-      {/* Center panel: Image Preview */}
-      <div className="lg:col-span-5 h-[560px]">
-        <ImagePreview
-          originalUrl={activeImage.previewUrl}
-          processedUrl={processedResult?.previewUrl}
-          isProcessing={isProcessing}
-        />
-      </div>
-
       {/* Right panel: Details */}
-      <div className="lg:col-span-3 space-y-4">
+      <div className="w-full lg:col-span-3 space-y-4 order-3">
         <ImageInfo
           activeImage={activeImage}
           processedResult={processedResult}

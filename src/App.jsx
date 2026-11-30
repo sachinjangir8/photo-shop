@@ -18,6 +18,7 @@ import { useHistory } from './hooks/useHistory';
 export default function App() {
   const [darkMode, setDarkMode] = useState(false);
   const [activeTab, setActiveTab] = useState('dashboard');
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const {
     images,
@@ -35,6 +36,7 @@ export default function App() {
 
   const handleSelectAction = (toolId) => {
     setActiveTab(toolId);
+    setMobileMenuOpen(false);
   };
 
   const handleFilesSelected = (files) => {
@@ -48,19 +50,26 @@ export default function App() {
   return (
     <div className={darkMode ? 'dark' : ''}>
       <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 flex flex-col font-sans transition-colors">
-        {/* Top Navbar */}
-        <Navbar darkMode={darkMode} setDarkMode={setDarkMode} />
+        {/* Top Navbar with mobile hamburger */}
+        <Navbar 
+          darkMode={darkMode} 
+          setDarkMode={setDarkMode} 
+          mobileMenuOpen={mobileMenuOpen}
+          setMobileMenuOpen={setMobileMenuOpen}
+        />
 
-        <div className="flex-1 flex overflow-hidden">
-          {/* Left Navigation Sidebar */}
+        <div className="flex-1 flex overflow-hidden relative">
+          {/* Responsive Navigation Sidebar Drawer */}
           <Sidebar
             activeTab={activeTab}
             setActiveTab={setActiveTab}
             hasImage={Boolean(activeImage)}
+            isOpen={mobileMenuOpen}
+            onClose={() => setMobileMenuOpen(false)}
           />
 
           {/* Main Workspace View */}
-          <main className="flex-1 overflow-y-auto p-4 md:p-8">
+          <main className="flex-1 overflow-y-auto p-3 sm:p-6 lg:p-8 w-full max-w-full">
             {activeTab === 'dashboard' && (
               <Dashboard
                 onSelectAction={handleSelectAction}
