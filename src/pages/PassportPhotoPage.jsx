@@ -23,6 +23,7 @@ const DEFAULT_PRESETS = [
     subtitle: 'Delhi Subordinate Services Selection Board',
     width: 500,
     height: 700,
+    minKb: 0,
     maxKb: 300,
     bg: '#FFFFFF',
     notes: 'Min 480×672, Max 500×700. Output 500×700 px.'
@@ -33,6 +34,7 @@ const DEFAULT_PRESETS = [
     subtitle: 'Official 3.5cm × 4.5cm Standard',
     width: 413,
     height: 531,
+    minKb: 20,
     maxKb: 100,
     bg: '#FFFFFF',
     notes: '3.5 × 4.5 cm at 300 DPI with light/white background.'
@@ -43,6 +45,7 @@ const DEFAULT_PRESETS = [
     subtitle: 'Staff Selection Commission',
     width: 413,
     height: 531,
+    minKb: 20,
     maxKb: 50,
     bg: '#FFFFFF',
     notes: '20 KB to 50 KB, 3.5cm × 4.5cm, clear white background.'
@@ -53,6 +56,7 @@ const DEFAULT_PRESETS = [
     subtitle: 'Union Public Service Commission',
     width: 350,
     height: 350,
+    minKb: 20,
     maxKb: 100,
     bg: '#FFFFFF',
     notes: '350 × 350 px minimum, 20 KB to 300 KB.'
@@ -63,6 +67,7 @@ const DEFAULT_PRESETS = [
     subtitle: 'SSC / DSSSB / IBPS Form',
     width: 280,
     height: 120,
+    minKb: 10,
     maxKb: 20,
     bg: '#FFFFFF',
     notes: '10 KB to 20 KB limit, clean white background.'
@@ -88,6 +93,7 @@ export default function PassportPhotoPage({
   const [selectedPresetId, setSelectedPresetId] = useState('dsssb');
   const [targetWidth, setTargetWidth] = useState(500);
   const [targetHeight, setTargetHeight] = useState(700);
+  const [minKb, setMinKb] = useState(0);
   const [maxKb, setMaxKb] = useState(300);
   const [bgColor, setBgColor] = useState('#FFFFFF');
   const [customPresetName, setCustomPresetName] = useState('');
@@ -103,6 +109,7 @@ export default function PassportPhotoPage({
     setSelectedPresetId(p.id);
     setTargetWidth(p.width);
     setTargetHeight(p.height);
+    setMinKb(p.minKb || 0);
     setMaxKb(p.maxKb);
     setBgColor(p.bg || '#FFFFFF');
   };
@@ -116,6 +123,7 @@ export default function PassportPhotoPage({
       subtitle: 'Custom User Preset',
       width: targetWidth,
       height: targetHeight,
+      minKb,
       maxKb,
       bg: bgColor,
       isCustom: true
@@ -158,23 +166,28 @@ export default function PassportPhotoPage({
     debounceTimer.current = setTimeout(async () => {
       setIsProcessing(true);
       try {
-        // First resize to exact dimensions and set background
-        let res = await processImageCanvas({
-          imageSrc: activeImage.previewUrl,
-          width: targetWidth,
-          height: targetHeight,
-          backgroundColor: bgColor,
-          mimeType: 'image/jpeg',
-          quality: 0.95
-        });
-
-        // If target maxKb is set, compress to fit limit
-        if (maxKb && maxKb > 0 && res.size > maxKb * 1024) {
+        let res;
+        if ((minKb && minKb > 0) || (maxKb && maxKb > 0)) {
           res = await compressToTargetSize({
-            imageSrc: res.previewUrl,
-            targetBytes: maxKb * 1024,
+            imageSrc: activeImage.previewUrl,
+            minBytes: (minKb || 0) * 1024,
+            maxBytes: (maxKb || 0) * 1024,
+            quality: 0.95,
             mimeType: 'image/jpeg',
-            backgroundColor: bgColor
+            backgroundColor: bgColor,
+            transformOptions: {
+              width: targetWidth,
+              height: targetHeight
+            }
+          });
+        } else {
+          res = await processImageCanvas({
+            imageSrc: activeImage.previewUrl,
+            width: targetWidth,
+            height: targetHeight,
+            backgroundColor: bgColor,
+            mimeType: 'image/jpeg',
+            quality: 0.95
           });
         }
 
@@ -194,7 +207,7 @@ export default function PassportPhotoPage({
     return () => {
       if (debounceTimer.current) clearTimeout(debounceTimer.current);
     };
-  }, [activeImage, targetWidth, targetHeight, maxKb, bgColor]);
+  }, [activeImage, targetWidth, targetHeight, minKb, maxKb, bgColor]);
 
   if (!activeImage) {
     return (
@@ -278,7 +291,7 @@ export default function PassportPhotoPage({
                     )}
                   </div>
                   <div className="text-[11px] text-slate-400">
-                    {p.width} × {p.height} px • Max {p.maxKb} KB
+                    {p.width} × {p.height} px • {p.minKb > 0 ? `${p.minKb}–${p.maxKb} KB` : `Max ${p.maxKb} KB`}
                   </div>
                 </div>
 
@@ -324,14 +337,27 @@ export default function PassportPhotoPage({
               </div>
             </div>
 
-            <div className="text-xs">
-              <label className="block text-slate-600 dark:text-slate-400 mb-1">Max File Size (KB)</label>
-              <input
-                type="number"
-                value={maxKb}
-                onChange={(e) => setMaxKb(parseInt(e.target.value) || 0)}
-                className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-semibold text-slate-900 dark:text-white"
-              />
+            <div className="grid grid-cols-2 gap-2 text-xs">
+              <div>
+                <label className="block text-slate-600 dark:text-slate-400 mb-1">Min Size (KB)</label>
+                <input
+                  type="number"
+                  min="0"
+                  value={minKb}
+                  onChange={(e) => setMinKb(Math.max(0, parseInt(e.target.value) || 0))}
+                  className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-semibold text-slate-900 dark:text-white"
+                />
+              </div>
+              <div>
+                <label className="block text-slate-600 dark:text-slate-400 mb-1">Max Size (KB)</label>
+                <input
+                  type="number"
+                  min="0"
+                  value={maxKb}
+                  onChange={(e) => setMaxKb(Math.max(0, parseInt(e.target.value) || 0))}
+                  className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-semibold text-slate-900 dark:text-white"
+                />
+              </div>
             </div>
 
             {/* Background Color selector */}

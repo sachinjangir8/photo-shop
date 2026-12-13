@@ -37,10 +37,11 @@ export default function CompressPage({
         let res;
         const mimeType = activeImage.type || 'image/jpeg';
 
-        if (compressSettings?.mode === 'target' && compressSettings?.targetBytes) {
+        if (compressSettings?.mode === 'target' && (compressSettings?.targetBytes || compressSettings?.minBytes)) {
           res = await compressToTargetSize({
             imageSrc: activeImage.previewUrl,
-            targetBytes: compressSettings.targetBytes,
+            minBytes: compressSettings.minBytes || 0,
+            maxBytes: compressSettings.targetBytes || 0,
             mimeType
           });
         } else {

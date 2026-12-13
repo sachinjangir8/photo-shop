@@ -50,11 +50,12 @@ const CROP_RATIO_PRESETS = [
 ];
 
 const GOVT_PRESETS = [
-  { label: 'DSSSB Postcard (500×700)', w: 500, h: 700, maxKb: 300, bg: '#FFFFFF' },
-  { label: 'Passport Photo (413×531)', w: 413, h: 531, maxKb: 100, bg: '#FFFFFF' },
-  { label: 'SSC CGL/CHSL (413×531)', w: 413, h: 531, maxKb: 50, bg: '#FFFFFF' },
-  { label: 'UPSC Civil Services (350×350)', w: 350, h: 350, maxKb: 100, bg: '#FFFFFF' },
-  { label: 'Govt Signature (280×120)', w: 280, h: 120, maxKb: 20, bg: '#FFFFFF' },
+  { label: 'DSSSB Postcard (500×700)', w: 500, h: 700, minKb: 0, maxKb: 300, bg: '#FFFFFF' },
+  { label: 'Passport Photo (413×531)', w: 413, h: 531, minKb: 20, maxKb: 100, bg: '#FFFFFF' },
+  { label: 'SSC CGL/CHSL (413×531)', w: 413, h: 531, minKb: 20, maxKb: 50, bg: '#FFFFFF' },
+  { label: 'UPSC Civil Services (350×350)', w: 350, h: 350, minKb: 20, maxKb: 100, bg: '#FFFFFF' },
+  { label: 'IBPS / RRB Signature (140×60)', w: 140, h: 60, minKb: 10, maxKb: 20, bg: '#FFFFFF' },
+  { label: 'Govt Signature (280×120)', w: 280, h: 120, minKb: 10, maxKb: 20, bg: '#FFFFFF' },
 ];
 
 export default function StudioEditorPage({ 
@@ -97,6 +98,7 @@ export default function StudioEditorPage({
 
   // 5. Compression limit state
   const [useMaxKb, setUseMaxKb] = useState(false);
+  const [minKbLimit, setMinKbLimit] = useState(0);
   const [maxKbLimit, setMaxKbLimit] = useState(100);
 
   // 6. Govt & Custom Presets state
@@ -112,6 +114,7 @@ export default function StudioEditorPage({
   const [customPresetName, setCustomPresetName] = useState('');
   const [customPresetW, setCustomPresetW] = useState(500);
   const [customPresetH, setCustomPresetH] = useState(700);
+  const [customPresetMinKb, setCustomPresetMinKb] = useState(0);
   const [customPresetKb, setCustomPresetKb] = useState(100);
   const [customPresetBg, setCustomPresetBg] = useState('#FFFFFF');
 
@@ -163,34 +166,54 @@ export default function StudioEditorPage({
     debounceTimer.current = setTimeout(async () => {
       setIsProcessing(true);
       try {
-        let res = await processImageCanvas({
-          imageSrc: activeImage.previewUrl,
-          width: targetWidth,
-          height: targetHeight,
-          crop: cropBox && (cropBox.width !== activeImage.width || cropBox.height !== activeImage.height || cropBox.x !== 0 || cropBox.y !== 0) ? cropBox : null,
-          rotate,
-          flipH,
-          flipV,
-          filters: {
-            brightness,
-            contrast,
-            saturate,
-            grayscale,
-            blur
-          },
-          sharpen,
-          backgroundColor: targetMime === 'image/jpeg' ? bgColor : null,
-          mimeType: targetMime,
-          quality: exportQuality / 100
-        });
+        const crop = cropBox && (cropBox.width !== activeImage.width || cropBox.height !== activeImage.height || cropBox.x !== 0 || cropBox.y !== 0) ? cropBox : null;
+        const backgroundColor = targetMime === 'image/jpeg' ? bgColor : null;
+        const filters = {
+          brightness,
+          contrast,
+          saturate,
+          grayscale,
+          blur
+        };
 
-        // Apply KB limit if enabled
-        if (useMaxKb && maxKbLimit > 0 && res.size > maxKbLimit * 1024) {
+        const hasKbConstraint = useMaxKb && (minKbLimit > 0 || maxKbLimit > 0);
+        const validMinKb = Math.max(0, Number(minKbLimit) || 0);
+        const validMaxKb = Math.max(0, Number(maxKbLimit) || 0);
+
+        let res;
+        if (hasKbConstraint) {
           res = await compressToTargetSize({
-            imageSrc: res.previewUrl,
-            targetBytes: maxKbLimit * 1024,
+            imageSrc: activeImage.previewUrl,
+            minBytes: validMinKb * 1024,
+            maxBytes: validMaxKb * 1024,
+            quality: exportQuality / 100,
             mimeType: targetMime,
-            backgroundColor: targetMime === 'image/jpeg' ? bgColor : null
+            backgroundColor,
+            transformOptions: {
+              width: targetWidth,
+              height: targetHeight,
+              crop,
+              rotate,
+              flipH,
+              flipV,
+              filters,
+              sharpen
+            }
+          });
+        } else {
+          res = await processImageCanvas({
+            imageSrc: activeImage.previewUrl,
+            width: targetWidth,
+            height: targetHeight,
+            crop,
+            rotate,
+            flipH,
+            flipV,
+            filters,
+            sharpen,
+            backgroundColor,
+            mimeType: targetMime,
+            quality: exportQuality / 100
           });
         }
 
@@ -228,6 +251,7 @@ export default function StudioEditorPage({
     bgColor,
     exportQuality,
     useMaxKb,
+    minKbLimit,
     maxKbLimit
   ]);
 
@@ -284,6 +308,7 @@ export default function StudioEditorPage({
     setTargetWidth(p.w);
     setTargetHeight(p.h);
     setUseMaxKb(true);
+    setMinKbLimit(p.minKb || 0);
     setMaxKbLimit(p.maxKb);
     setBgColor(p.bg || '#FFFFFF');
     setTargetMime('image/jpeg');
@@ -296,6 +321,7 @@ export default function StudioEditorPage({
       label: customPresetName.trim(),
       w: customPresetW,
       h: customPresetH,
+      minKb: customPresetMinKb,
       maxKb: customPresetKb,
       bg: customPresetBg,
       isCustom: true
@@ -354,6 +380,8 @@ export default function StudioEditorPage({
     setBgColor('#FFFFFF');
     setExportQuality(90);
     setUseMaxKb(false);
+    setMinKbLimit(0);
+    setMaxKbLimit(100);
   };
 
   const TOOL_TABS = [
@@ -627,8 +655,8 @@ export default function StudioEditorPage({
             <div className="space-y-4 text-xs">
               <div className="flex items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
                 <div>
-                  <p className="font-semibold text-slate-800 dark:text-slate-200">Force Target KB Limit</p>
-                  <p className="text-[11px] text-slate-500">Compress specifically under an exact file size</p>
+                  <p className="font-semibold text-slate-800 dark:text-slate-200">Force Target KB Size</p>
+                  <p className="text-[11px] text-slate-500">Keep file size within exact Min &amp; Max KB bounds</p>
                 </div>
                 <button
                   onClick={() => setUseMaxKb(!useMaxKb)}
@@ -646,26 +674,64 @@ export default function StudioEditorPage({
 
               {useMaxKb && (
                 <div className="space-y-3">
-                  <div>
-                    <label className="block text-slate-600 dark:text-slate-400 mb-1">Max Target Size (KB)</label>
-                    <input
-                      type="number"
-                      min="5"
-                      value={maxKbLimit}
-                      onChange={(e) => setMaxKbLimit(parseInt(e.target.value) || 10)}
-                      className="w-full font-bold px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white"
-                    />
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div>
+                      <label className="block text-slate-600 dark:text-slate-400 mb-1">Min Size (KB)</label>
+                      <input
+                        type="number"
+                        min="0"
+                        placeholder="0 (No min)"
+                        value={minKbLimit}
+                        onChange={(e) => setMinKbLimit(Math.max(0, parseInt(e.target.value) || 0))}
+                        className="w-full font-bold px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-slate-600 dark:text-slate-400 mb-1">Max Size (KB)</label>
+                      <input
+                        type="number"
+                        min="0"
+                        placeholder="e.g. 20"
+                        value={maxKbLimit}
+                        onChange={(e) => setMaxKbLimit(Math.max(0, parseInt(e.target.value) || 0))}
+                        className="w-full font-bold px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white"
+                      />
+                    </div>
                   </div>
-                  <div className="grid grid-cols-3 gap-1">
-                    {[20, 50, 100, 200, 300, 500].map((kb) => (
-                      <button
-                        key={kb}
-                        onClick={() => setMaxKbLimit(kb)}
-                        className="py-1.5 rounded border border-slate-200 dark:border-slate-700 hover:border-indigo-500 text-center font-medium cursor-pointer"
-                      >
-                        {kb} KB
-                      </button>
-                    ))}
+
+                  {minKbLimit > 0 && maxKbLimit > 0 && minKbLimit > maxKbLimit && (
+                    <p className="text-[11px] text-amber-600 dark:text-amber-400 font-medium">
+                      Min KB cannot be greater than Max KB.
+                    </p>
+                  )}
+
+                  <div className="space-y-1">
+                    <span className="text-[11px] text-slate-500">Quick Portal Ranges</span>
+                    <div className="grid grid-cols-3 gap-1">
+                      {[
+                        { label: '10–20 KB', min: 10, max: 20 },
+                        { label: '20–50 KB', min: 20, max: 50 },
+                        { label: '20–100 KB', min: 20, max: 100 },
+                        { label: '50–200 KB', min: 50, max: 200 },
+                        { label: '≤ 300 KB', min: 0, max: 300 },
+                        { label: '≤ 500 KB', min: 0, max: 500 },
+                      ].map((rng) => (
+                        <button
+                          key={rng.label}
+                          onClick={() => {
+                            setMinKbLimit(rng.min);
+                            setMaxKbLimit(rng.max);
+                          }}
+                          className={`py-1.5 rounded border text-center font-medium cursor-pointer transition-colors ${
+                            minKbLimit === rng.min && maxKbLimit === rng.max
+                              ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 font-semibold'
+                              : 'border-slate-200 dark:border-slate-700 hover:border-indigo-500'
+                          }`}
+                        >
+                          {rng.label}
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 </div>
               )}
@@ -748,6 +814,7 @@ export default function StudioEditorPage({
                   onClick={() => {
                     setCustomPresetW(targetWidth);
                     setCustomPresetH(targetHeight);
+                    setCustomPresetMinKb(useMaxKb ? minKbLimit : 0);
                     setCustomPresetKb(useMaxKb ? maxKbLimit : 100);
                     setShowAddPreset(!showAddPreset);
                   }}
@@ -791,11 +858,22 @@ export default function StudioEditorPage({
                       />
                     </div>
                   </div>
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="grid grid-cols-3 gap-2">
                     <div>
-                      <span className="text-[11px] text-slate-500">Max KB Limit</span>
+                      <span className="text-[11px] text-slate-500">Min KB</span>
                       <input
                         type="number"
+                        min="0"
+                        value={customPresetMinKb}
+                        onChange={(e) => setCustomPresetMinKb(Math.max(0, parseInt(e.target.value) || 0))}
+                        className="w-full px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800"
+                      />
+                    </div>
+                    <div>
+                      <span className="text-[11px] text-slate-500">Max KB</span>
+                      <input
+                        type="number"
+                        min="1"
                         value={customPresetKb}
                         onChange={(e) => setCustomPresetKb(parseInt(e.target.value) || 50)}
                         className="w-full px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800"
@@ -838,7 +916,7 @@ export default function StudioEditorPage({
                         )}
                       </p>
                       <p className="text-[11px] text-slate-500">
-                        {p.w}×{p.h} px • Limit: {p.maxKb} KB • {p.bg === '#FFFFFF' ? 'White BG' : p.bg}
+                        {p.w}×{p.h} px • {p.minKb > 0 ? `${p.minKb}–${p.maxKb} KB` : `Limit: ${p.maxKb} KB`} • {p.bg === '#FFFFFF' ? 'White BG' : p.bg}
                       </p>
                     </div>
 
@@ -930,10 +1008,16 @@ export default function StudioEditorPage({
               <span>Format:</span>
               <span className="font-semibold text-purple-600 uppercase">{getExtFromMime(targetMime)}</span>
             </div>
-            {useMaxKb && (
+            {useMaxKb && (minKbLimit > 0 || maxKbLimit > 0) && (
               <div className="flex justify-between text-emerald-600 font-semibold">
-                <span>Target KB Limit:</span>
-                <span>≤ {maxKbLimit} KB</span>
+                <span>Target KB Range:</span>
+                <span>
+                  {minKbLimit > 0 && maxKbLimit > 0
+                    ? `${minKbLimit} – ${maxKbLimit} KB`
+                    : minKbLimit > 0
+                    ? `≥ ${minKbLimit} KB`
+                    : `≤ ${maxKbLimit} KB`}
+                </span>
               </div>
             )}
           </div>
