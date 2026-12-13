@@ -96,6 +96,8 @@ export default function PassportPhotoPage({
   const [minKb, setMinKb] = useState(0);
   const [maxKb, setMaxKb] = useState(300);
   const [bgColor, setBgColor] = useState('#FFFFFF');
+  const [replaceBackdrop, setReplaceBackdrop] = useState(false);
+  const [backdropTolerance, setBackdropTolerance] = useState(28);
   const [customPresetName, setCustomPresetName] = useState('');
   const [showAddPreset, setShowAddPreset] = useState(false);
 
@@ -166,6 +168,9 @@ export default function PassportPhotoPage({
     debounceTimer.current = setTimeout(async () => {
       setIsProcessing(true);
       try {
+        const bgEffect = replaceBackdrop
+          ? { mode: 'backdrop', backdropColor: bgColor, tolerance: backdropTolerance }
+          : null;
         let res;
         if ((minKb && minKb > 0) || (maxKb && maxKb > 0)) {
           res = await compressToTargetSize({
@@ -177,7 +182,8 @@ export default function PassportPhotoPage({
             backgroundColor: bgColor,
             transformOptions: {
               width: targetWidth,
-              height: targetHeight
+              height: targetHeight,
+              bgEffect
             }
           });
         } else {
@@ -186,6 +192,7 @@ export default function PassportPhotoPage({
             width: targetWidth,
             height: targetHeight,
             backgroundColor: bgColor,
+            bgEffect,
             mimeType: 'image/jpeg',
             quality: 0.95
           });
@@ -207,7 +214,7 @@ export default function PassportPhotoPage({
     return () => {
       if (debounceTimer.current) clearTimeout(debounceTimer.current);
     };
-  }, [activeImage, targetWidth, targetHeight, minKb, maxKb, bgColor]);
+  }, [activeImage, targetWidth, targetHeight, minKb, maxKb, bgColor, replaceBackdrop, backdropTolerance]);
 
   if (!activeImage) {
     return (
@@ -361,14 +368,26 @@ export default function PassportPhotoPage({
             </div>
 
             {/* Background Color selector */}
-            <div className="space-y-1.5 pt-1 text-xs">
-              <label className="block text-slate-600 dark:text-slate-400">Background Color</label>
-              <div className="flex items-center gap-2">
+            <div className="space-y-2 pt-1 text-xs">
+              <div className="flex items-center justify-between">
+                <label className="text-slate-600 dark:text-slate-400 font-medium">Background Color</label>
+                <button
+                  onClick={() => setReplaceBackdrop(!replaceBackdrop)}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border cursor-pointer transition-colors ${
+                    replaceBackdrop
+                      ? 'border-rose-500 bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300'
+                      : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400'
+                  }`}
+                >
+                  {replaceBackdrop ? 'Replacing Photo BG: ON' : 'Replace Photo BG'}
+                </button>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
                 {[
                   { name: 'White', hex: '#FFFFFF' },
+                  { name: 'Black', hex: '#000000' },
                   { name: 'Light Blue', hex: '#E0F2FE' },
                   { name: 'Blue', hex: '#2563EB' },
-                  { name: 'Light Gray', hex: '#F3F4F6' },
                 ].map((b) => (
                   <button
                     key={b.hex}
@@ -383,7 +402,30 @@ export default function PassportPhotoPage({
                     <span>{b.name}</span>
                   </button>
                 ))}
+                <input
+                  type="color"
+                  value={bgColor}
+                  onChange={(e) => setBgColor(e.target.value)}
+                  className="w-7 h-7 rounded border border-slate-300 cursor-pointer"
+                  title="Custom Color"
+                />
               </div>
+              {replaceBackdrop && (
+                <div>
+                  <div className="flex justify-between text-[11px] text-slate-500 mb-1">
+                    <span>Backdrop Tolerance</span>
+                    <span className="font-semibold">{backdropTolerance}</span>
+                  </div>
+                  <input
+                    type="range"
+                    min="5"
+                    max="80"
+                    value={backdropTolerance}
+                    onChange={(e) => setBackdropTolerance(parseInt(e.target.value))}
+                    className="w-full accent-rose-600"
+                  />
+                </div>
+              )}
             </div>
           </div>
         </div>

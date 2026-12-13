@@ -94,6 +94,10 @@ export default function StudioEditorPage({
   // 4. Format & Background state
   const [targetMime, setTargetMime] = useState('image/jpeg');
   const [bgColor, setBgColor] = useState('#FFFFFF');
+  const [bgMode, setBgMode] = useState('none'); // 'none' | 'signature' | 'backdrop'
+  const [signatureStyle, setSignatureStyle] = useState('white-keep-ink'); // 'white-keep-ink' | 'white-black-ink' | 'black-white-ink' | 'transparent'
+  const [sigSensitivity, setSigSensitivity] = useState(52);
+  const [backdropTolerance, setBackdropTolerance] = useState(28);
   const [exportQuality, setExportQuality] = useState(90);
 
   // 5. Compression limit state
@@ -179,6 +183,21 @@ export default function StudioEditorPage({
         const hasKbConstraint = useMaxKb && (minKbLimit > 0 || maxKbLimit > 0);
         const validMinKb = Math.max(0, Number(minKbLimit) || 0);
         const validMaxKb = Math.max(0, Number(maxKbLimit) || 0);
+        const effectiveSigStyle = (bgMode === 'signature' && signatureStyle === 'transparent' && targetMime === 'image/jpeg')
+          ? 'white-keep-ink'
+          : signatureStyle;
+        const effectiveBackdropColor = (bgMode === 'backdrop' && bgColor === 'transparent' && targetMime === 'image/jpeg')
+          ? '#FFFFFF'
+          : bgColor;
+        const bgEffect = bgMode !== 'none'
+          ? {
+              mode: bgMode,
+              signatureStyle: effectiveSigStyle,
+              sensitivity: sigSensitivity,
+              backdropColor: effectiveBackdropColor,
+              tolerance: backdropTolerance
+            }
+          : null;
 
         let res;
         if (hasKbConstraint) {
@@ -197,7 +216,8 @@ export default function StudioEditorPage({
               flipH,
               flipV,
               filters,
-              sharpen
+              sharpen,
+              bgEffect
             }
           });
         } else {
@@ -212,6 +232,7 @@ export default function StudioEditorPage({
             filters,
             sharpen,
             backgroundColor,
+            bgEffect,
             mimeType: targetMime,
             quality: exportQuality / 100
           });
@@ -249,6 +270,10 @@ export default function StudioEditorPage({
     sharpen,
     targetMime,
     bgColor,
+    bgMode,
+    signatureStyle,
+    sigSensitivity,
+    backdropTolerance,
     exportQuality,
     useMaxKb,
     minKbLimit,
@@ -378,6 +403,10 @@ export default function StudioEditorPage({
     setSharpen(false);
     setTargetMime('image/jpeg');
     setBgColor('#FFFFFF');
+    setBgMode('none');
+    setSignatureStyle('white-keep-ink');
+    setSigSensitivity(52);
+    setBackdropTolerance(28);
     setExportQuality(90);
     setUseMaxKb(false);
     setMinKbLimit(0);
@@ -389,7 +418,7 @@ export default function StudioEditorPage({
     { id: 'crop', label: 'Crop & Rotate', icon: CropIcon },
     { id: 'adjust', label: 'Color & Filter', icon: SlidersHorizontal },
     { id: 'compress', label: 'Compress (KB)', icon: Minimize2 },
-    { id: 'convert', label: 'Format & Alpha', icon: RefreshCw },
+    { id: 'convert', label: 'BG & Format', icon: RefreshCw },
     { id: 'govt', label: 'Govt Presets', icon: UserSquare2 },
   ];
 
@@ -753,9 +782,156 @@ export default function StudioEditorPage({
             </div>
           )}
 
-          {/* SECTION 5: FORMAT CONVERSION & BACKGROUND */}
+          {/* SECTION 5: BACKGROUND STUDIO & FORMAT CONVERSION */}
           {activeSection === 'convert' && (
             <div className="space-y-4 text-xs">
+              {/* Background Removal / Replacement Studio */}
+              <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
+                    <Palette className="w-3.5 h-3.5 text-indigo-500" />
+                    Background Change (Photo / Sign)
+                  </span>
+                </div>
+
+                {/* Mode selector */}
+                <div className="grid grid-cols-3 gap-1 p-1 bg-slate-200/70 dark:bg-slate-900 rounded-xl font-semibold">
+                  {[
+                    { id: 'none', label: 'Original' },
+                    { id: 'signature', label: 'Signature' },
+                    { id: 'backdrop', label: 'Photo BG' }
+                  ].map((m) => (
+                    <button
+                      key={m.id}
+                      onClick={() => setBgMode(m.id)}
+                      className={`py-1.5 rounded-lg text-center cursor-pointer transition-all ${
+                        bgMode === m.id
+                          ? 'bg-white dark:bg-slate-800 text-indigo-600 dark:text-indigo-400 shadow-xs'
+                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                      }`}
+                    >
+                      {m.label}
+                    </button>
+                  ))}
+                </div>
+
+                {/* Signature Paper Cleanup Options */}
+                {bgMode === 'signature' && (
+                  <div className="space-y-2.5">
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Removes grey paper &amp; uneven shadows cleanly while keeping your signature sharp.
+                    </p>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {[
+                        { id: 'white-keep-ink', label: 'Pure White BG', sub: 'Keep Ink Color' },
+                        { id: 'white-black-ink', label: 'White BG + Black', sub: 'Crisp Black Ink' },
+                        { id: 'black-white-ink', label: 'Pure Black BG', sub: 'Crisp White Ink' },
+                        { id: 'transparent', label: 'Transparent BG', sub: 'PNG / WEBP' },
+                      ].map((opt) => {
+                        const disabled = opt.id === 'transparent' && targetMime === 'image/jpeg';
+                        return (
+                          <button
+                            key={opt.id}
+                            disabled={disabled}
+                            onClick={() => setSignatureStyle(opt.id)}
+                            className={`p-2 rounded-xl border text-left cursor-pointer transition-all disabled:opacity-40 disabled:cursor-not-allowed ${
+                              signatureStyle === opt.id
+                                ? 'border-indigo-500 bg-indigo-50/70 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 font-semibold'
+                                : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300'
+                            }`}
+                          >
+                            <span className="block">{opt.label}</span>
+                            <span className="block text-[10px] text-slate-400 font-normal">{opt.sub}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <div>
+                      <div className="flex justify-between mb-1">
+                        <span className="text-slate-600 dark:text-slate-400">Paper Cleanup Sensitivity:</span>
+                        <span className="font-bold text-indigo-600 dark:text-indigo-400">{sigSensitivity}%</span>
+                      </div>
+                      <input
+                        type="range"
+                        min="10"
+                        max="90"
+                        value={sigSensitivity}
+                        onChange={(e) => setSigSensitivity(parseInt(e.target.value))}
+                        className="w-full accent-indigo-600"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {/* Photo / Portrait Backdrop Replacement Options */}
+                {bgMode === 'backdrop' && (
+                  <div className="space-y-2.5">
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Replaces connected photo backdrop cleanly from image edges.
+                    </p>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {[
+                        { label: 'White', hex: '#FFFFFF' },
+                        { label: 'Black', hex: '#000000' },
+                        { label: 'Sky Blue', hex: '#E0F2FE' },
+                        { label: 'Blue', hex: '#2563EB' },
+                      ].map((swatch) => (
+                        <button
+                          key={swatch.hex}
+                          onClick={() => setBgColor(swatch.hex)}
+                          className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border cursor-pointer transition-all ${
+                            bgColor.toUpperCase() === swatch.hex
+                              ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-950/60 font-bold text-indigo-700 dark:text-indigo-300'
+                              : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900'
+                          }`}
+                        >
+                          <span
+                            className="w-3.5 h-3.5 rounded-full border border-slate-300"
+                            style={{ backgroundColor: swatch.hex }}
+                          />
+                          <span>{swatch.label}</span>
+                        </button>
+                      ))}
+                      {targetMime !== 'image/jpeg' && (
+                        <button
+                          onClick={() => setBgColor('transparent')}
+                          className={`px-2.5 py-1.5 rounded-lg border cursor-pointer transition-all ${
+                            bgColor === 'transparent'
+                              ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-950/60 font-bold text-indigo-700 dark:text-indigo-300'
+                              : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900'
+                          }`}
+                        >
+                          Transparent
+                        </button>
+                      )}
+                      <input
+                        type="color"
+                        value={bgColor === 'transparent' ? '#FFFFFF' : bgColor}
+                        onChange={(e) => setBgColor(e.target.value)}
+                        className="w-7 h-7 rounded border border-slate-300 cursor-pointer"
+                        title="Custom Background Color"
+                      />
+                    </div>
+
+                    <div>
+                      <div className="flex justify-between mb-1">
+                        <span className="text-slate-600 dark:text-slate-400">Edge Tolerance:</span>
+                        <span className="font-bold text-indigo-600 dark:text-indigo-400">{backdropTolerance}</span>
+                      </div>
+                      <input
+                        type="range"
+                        min="5"
+                        max="80"
+                        value={backdropTolerance}
+                        onChange={(e) => setBackdropTolerance(parseInt(e.target.value))}
+                        className="w-full accent-indigo-600"
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+
               <label className="block text-slate-600 dark:text-slate-400 font-medium">Select Output Format</label>
               <div className="grid grid-cols-2 gap-2">
                 {SUPPORTED_FORMATS.map((fmt) => (
@@ -776,20 +952,20 @@ export default function StudioEditorPage({
                 ))}
               </div>
 
-              {targetMime === 'image/jpeg' && (
+              {targetMime === 'image/jpeg' && bgMode === 'none' && (
                 <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-2">
                   <div className="flex items-center justify-between">
                     <span className="font-medium text-slate-700 dark:text-slate-300 flex items-center gap-1">
-                      <Palette className="w-3.5 h-3.5 text-indigo-500" /> Background Color:
+                      <Palette className="w-3.5 h-3.5 text-indigo-500" /> Transparent Fill Color:
                     </span>
                     <input
                       type="color"
-                      value={bgColor}
+                      value={bgColor === 'transparent' ? '#FFFFFF' : bgColor}
                       onChange={(e) => setBgColor(e.target.value)}
                       className="w-6 h-6 rounded border cursor-pointer"
                     />
                   </div>
-                  <div className="flex gap-2">
+                  <div className="flex gap-2 items-center">
                     {['#FFFFFF', '#000000', '#2563EB', '#E0F2FE'].map((c) => (
                       <button
                         key={c}
@@ -1008,6 +1184,20 @@ export default function StudioEditorPage({
               <span>Format:</span>
               <span className="font-semibold text-purple-600 uppercase">{getExtFromMime(targetMime)}</span>
             </div>
+            {bgMode !== 'none' && (
+              <div className="flex justify-between text-indigo-600 font-semibold">
+                <span>Background:</span>
+                <span>
+                  {bgMode === 'signature'
+                    ? signatureStyle === 'black-white-ink'
+                      ? 'Signature Black BG'
+                      : signatureStyle === 'transparent'
+                      ? 'Signature Transparent'
+                      : 'Signature White BG'
+                    : `Backdrop (${bgColor})`}
+                </span>
+              </div>
+            )}
             {useMaxKb && (minKbLimit > 0 || maxKbLimit > 0) && (
               <div className="flex justify-between text-emerald-600 font-semibold">
                 <span>Target KB Range:</span>

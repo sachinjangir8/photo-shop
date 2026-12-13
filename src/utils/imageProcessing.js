@@ -112,6 +112,315 @@ export function applySharpen(ctx, width, height) {
 }
 
 /**
+ * Parse hex color (#RGB or #RRGGBB) to { r, g, b }
+ */
+function hexToRgb(hex) {
+  if (!hex || typeof hex !== 'string') return { r: 255, g: 255, b: 255 };
+  let clean = hex.replace('#', '').trim();
+  if (clean.length === 3) {
+    clean = clean.split('').map((c) => c + c).join('');
+  }
+  const num = parseInt(clean, 16);
+  if (isNaN(num)) return { r: 255, g: 255, b: 255 };
+  return {
+    r: (num >> 16) & 255,
+    g: (num >> 8) & 255,
+    b: num & 255
+  };
+}
+
+/**
+ * Clean uneven paper shadows on signatures and set pure White or Black background
+ */
+export function applySignatureCleanup(ctx, width, height, {
+  style = 'white-keep-ink', // 'white-keep-ink' | 'white-black-ink' | 'black-white-ink' | 'transparent'
+  sensitivity = 52
+} = {}) {
+  const imgData = ctx.getImageData(0, 0, width, height);
+  const data = imgData.data;
+  const totalPixels = width * height;
+
+  // Compute grayscale luminance array
+  const lumArr = new Float32Array(totalPixels);
+  for (let i = 0; i < totalPixels; i++) {
+    const off = i * 4;
+    lumArr[i] = 0.299 * data[off] + 0.587 * data[off + 1] + 0.114 * data[off + 2];
+  }
+
+  // Estimate local paper brightness using a fast coarse block grid
+  const cell = Math.max(16, Math.round(Math.max(width, height) / 24));
+  const gx = Math.max(1, Math.ceil(width / cell));
+  const gy = Math.max(1, Math.ceil(height / cell));
+  const cellMax = new Float32Array(gx * gy);
+
+  for (let y = 0; y < height; y++) {
+    const cy = Math.min(gy - 1, Math.floor(y / cell));
+    const rowOff = y * width;
+    const gRow = cy * gx;
+    for (let x = 0; x < width; x++) {
+      const cx = Math.min(gx - 1, Math.floor(x / cell));
+      const l = lumArr[rowOff + x];
+      if (l > cellMax[gRow + cx]) {
+        cellMax[gRow + cx] = l;
+      }
+    }
+  }
+
+  // Smooth cell grid with 3x3 neighbor max so thick ink patches inherit surrounding paper brightness
+  const smoothGrid = new Float32Array(gx * gy);
+  for (let cy = 0; cy < gy; cy++) {
+    for (let cx = 0; cx < gx; cx++) {
+      let best = cellMax[cy * gx + cx];
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const ny = cy + dy;
+          const nx = cx + dx;
+          if (ny >= 0 && ny < gy && nx >= 0 && nx < gx) {
+            const v = cellMax[ny * gx + nx];
+            if (v > best) best = v;
+          }
+        }
+      }
+      smoothGrid[cy * gx + cx] = Math.max(60, best);
+    }
+  }
+
+  // Sensitivity maps cutoff in [0.62 .. 0.90]
+  const cutoff = 0.62 + (Math.min(100, Math.max(0, sensitivity)) / 100) * 0.28;
+  const feather = 0.09;
+  const lowCut = cutoff - feather;
+
+  for (let y = 0; y < height; y++) {
+    const fy = Math.min(gy - 1, Math.max(0, (y + 0.5) / cell - 0.5));
+    const y0 = Math.floor(fy);
+    const y1 = Math.min(gy - 1, y0 + 1);
+    const wy = fy - y0;
+
+    for (let x = 0; x < width; x++) {
+      const fx = Math.min(gx - 1, Math.max(0, (x + 0.5) / cell - 0.5));
+      const x0 = Math.floor(fx);
+      const x1 = Math.min(gx - 1, x0 + 1);
+      const wx = fx - x0;
+
+      const p00 = smoothGrid[y0 * gx + x0];
+      const p10 = smoothGrid[y0 * gx + x1];
+      const p01 = smoothGrid[y1 * gx + x0];
+      const p11 = smoothGrid[y1 * gx + x1];
+      const localPaper = (p00 * (1 - wx) + p10 * wx) * (1 - wy) + (p01 * (1 - wx) + p11 * wx) * wy;
+
+      const idx = y * width + x;
+      const off = idx * 4;
+      const rel = lumArr[idx] / localPaper;
+
+      let bgMask = 0;
+      if (rel >= cutoff) {
+        bgMask = 1;
+      } else if (rel > lowCut) {
+        const t = (rel - lowCut) / feather;
+        bgMask = t * t * (3 - 2 * t);
+      }
+
+      if (style === 'white-black-ink') {
+        const v = Math.round(255 * bgMask);
+        data[off] = v;
+        data[off + 1] = v;
+        data[off + 2] = v;
+        data[off + 3] = 255;
+      } else if (style === 'black-white-ink') {
+        const v = Math.round(255 * (1 - bgMask));
+        data[off] = v;
+        data[off + 1] = v;
+        data[off + 2] = v;
+        data[off + 3] = 255;
+      } else if (style === 'transparent') {
+        data[off + 3] = Math.round(data[off + 3] * (1 - bgMask));
+      } else {
+        // 'white-keep-ink': keep ink color vivid, push paper smoothly to pure #FFFFFF
+        const r = data[off];
+        const g = data[off + 1];
+        const b = data[off + 2];
+        data[off] = Math.round(r + (255 - r) * bgMask);
+        data[off + 1] = Math.round(g + (255 - g) * bgMask);
+        data[off + 2] = Math.round(b + (255 - b) * bgMask);
+        data[off + 3] = 255;
+      }
+    }
+  }
+
+  ctx.putImageData(imgData, 0, 0);
+}
+
+/**
+ * Flood-fill edge-connected photo/object backdrop replacement (White, Black, Custom, or Transparent)
+ */
+export function applyBackdropReplace(ctx, width, height, {
+  targetColor = '#FFFFFF',
+  tolerance = 28
+} = {}) {
+  const imgData = ctx.getImageData(0, 0, width, height);
+  const data = imgData.data;
+  const totalPixels = width * height;
+
+  // Sample upper-half border pixels to determine the dominant backdrop color (median)
+  const samplesR = [];
+  const samplesG = [];
+  const samplesB = [];
+  const pushSample = (x, y) => {
+    const off = (y * width + x) * 4;
+    if (data[off + 3] > 20) {
+      samplesR.push(data[off]);
+      samplesG.push(data[off + 1]);
+      samplesB.push(data[off + 2]);
+    }
+  };
+
+  const stepX = Math.max(1, Math.floor(width / 40));
+  for (let x = 0; x < width; x += stepX) {
+    pushSample(x, 0);
+    if (height > 2) pushSample(x, 1);
+  }
+  const maxSideY = Math.max(1, Math.floor(height * 0.6));
+  const stepY = Math.max(1, Math.floor(maxSideY / 30));
+  for (let y = 0; y < maxSideY; y += stepY) {
+    pushSample(0, y);
+    if (width > 2) pushSample(width - 1, y);
+  }
+
+  let seedR = 255, seedG = 255, seedB = 255;
+  if (samplesR.length > 0) {
+    samplesR.sort((a, b) => a - b);
+    samplesG.sort((a, b) => a - b);
+    samplesB.sort((a, b) => a - b);
+    const mid = Math.floor(samplesR.length / 2);
+    seedR = samplesR[mid];
+    seedG = samplesG[mid];
+    seedB = samplesB[mid];
+  }
+
+  const colorDist = (r1, g1, b1, r2, g2, b2) => {
+    const dr = r1 - r2;
+    const dg = g1 - g2;
+    const db = b1 - b2;
+    return Math.sqrt(2 * dr * dr + 4 * dg * dg + 3 * db * db) / 3;
+  };
+
+  const maxSeedDist = Math.max(8, tolerance * 1.45);
+  const maxStepDist = Math.max(14, tolerance * 0.95);
+
+  const visited = new Uint8Array(totalPixels);
+  const bgMask = new Float32Array(totalPixels);
+  const queue = new Int32Array(totalPixels);
+  let head = 0;
+  let tail = 0;
+
+  const trySeed = (x, y) => {
+    const idx = y * width + x;
+    if (visited[idx]) return;
+    const off = idx * 4;
+    if (data[off + 3] <= 20) {
+      visited[idx] = 1;
+      bgMask[idx] = 1;
+      queue[tail++] = idx;
+      return;
+    }
+    const d = colorDist(data[off], data[off + 1], data[off + 2], seedR, seedG, seedB);
+    if (d <= maxSeedDist) {
+      visited[idx] = 1;
+      bgMask[idx] = 1;
+      queue[tail++] = idx;
+    }
+  };
+
+  // Seed along all 4 borders
+  for (let x = 0; x < width; x++) {
+    trySeed(x, 0);
+    trySeed(x, height - 1);
+  }
+  for (let y = 1; y < height - 1; y++) {
+    trySeed(0, y);
+    trySeed(width - 1, y);
+  }
+
+  // 4-connected BFS flood fill
+  while (head < tail) {
+    const idx = queue[head++];
+    const x = idx % width;
+    const y = (idx - x) / width;
+    const pOff = idx * 4;
+    const pr = data[pOff];
+    const pg = data[pOff + 1];
+    const pb = data[pOff + 2];
+
+    const checkNeighbor = (nx, ny) => {
+      const nIdx = ny * width + nx;
+      if (visited[nIdx]) return;
+      const nOff = nIdx * 4;
+      if (data[nOff + 3] <= 20) {
+        visited[nIdx] = 1;
+        bgMask[nIdx] = 1;
+        queue[tail++] = nIdx;
+        return;
+      }
+      const nr = data[nOff];
+      const ng = data[nOff + 1];
+      const nb = data[nOff + 2];
+      const dSeed = colorDist(nr, ng, nb, seedR, seedG, seedB);
+      const dStep = colorDist(nr, ng, nb, pr, pg, pb);
+      if (dSeed <= maxSeedDist && dStep <= maxStepDist) {
+        visited[nIdx] = 1;
+        bgMask[nIdx] = dSeed <= tolerance * 0.9 ? 1 : Math.max(0.4, 1 - (dSeed - tolerance * 0.9) / Math.max(1, maxSeedDist - tolerance * 0.9));
+        queue[tail++] = nIdx;
+      }
+    };
+
+    if (x > 0) checkNeighbor(x - 1, y);
+    if (x < width - 1) checkNeighbor(x + 1, y);
+    if (y > 0) checkNeighbor(x, y - 1);
+    if (y < height - 1) checkNeighbor(x, y + 1);
+  }
+
+  // Soft 3x3 edge feather pass for boundary anti-aliasing
+  const softMask = new Float32Array(bgMask);
+  for (let y = 1; y < height - 1; y++) {
+    for (let x = 1; x < width - 1; x++) {
+      const idx = y * width + x;
+      if (bgMask[idx] === 0) {
+        // Check if adjacent to background
+        const sum =
+          bgMask[idx - 1] + bgMask[idx + 1] +
+          bgMask[idx - width] + bgMask[idx + width];
+        if (sum > 0) {
+          const off = idx * 4;
+          const dSeed = colorDist(data[off], data[off + 1], data[off + 2], seedR, seedG, seedB);
+          if (dSeed <= maxSeedDist * 1.25) {
+            softMask[idx] = Math.min(0.65, sum * 0.16);
+          }
+        }
+      }
+    }
+  }
+
+  const isTransparent = targetColor === 'transparent';
+  const targetRgb = isTransparent ? null : hexToRgb(targetColor);
+
+  for (let i = 0; i < totalPixels; i++) {
+    const m = softMask[i];
+    if (m <= 0) continue;
+    const off = i * 4;
+    if (isTransparent) {
+      data[off + 3] = Math.round(data[off + 3] * (1 - m));
+    } else {
+      data[off] = Math.round(data[off] + (targetRgb.r - data[off]) * m);
+      data[off + 1] = Math.round(data[off + 1] + (targetRgb.g - data[off + 1]) * m);
+      data[off + 2] = Math.round(data[off + 2] + (targetRgb.b - data[off + 2]) * m);
+      data[off + 3] = 255;
+    }
+  }
+
+  ctx.putImageData(imgData, 0, 0);
+}
+
+/**
  * Build an HTMLCanvasElement with crop, resize, rotation, flip, background, filters, and sharpen applied
  */
 export async function renderProcessedCanvas({
@@ -123,6 +432,7 @@ export async function renderProcessedCanvas({
   flipH = false,
   flipV = false,
   backgroundColor = null, // e.g., '#ffffff' or 'transparent'
+  bgEffect = null, // { mode: 'none' | 'signature' | 'backdrop', signatureStyle, sensitivity, backdropColor, tolerance }
   filters = { brightness: 100, contrast: 100, saturate: 100, grayscale: 0, blur: 0 },
   sharpen = false,
   mimeType = 'image/jpeg'
@@ -190,6 +500,19 @@ export async function renderProcessedCanvas({
   // Apply sharpen if requested
   if (sharpen) {
     applySharpen(ctx, canvasW, canvasH);
+  }
+
+  // Apply smart background cleanup / replacement if requested
+  if (bgEffect && bgEffect.mode === 'signature') {
+    applySignatureCleanup(ctx, canvasW, canvasH, {
+      style: bgEffect.signatureStyle || 'white-keep-ink',
+      sensitivity: bgEffect.sensitivity ?? 52
+    });
+  } else if (bgEffect && bgEffect.mode === 'backdrop') {
+    applyBackdropReplace(ctx, canvasW, canvasH, {
+      targetColor: bgEffect.backdropColor || backgroundColor || '#FFFFFF',
+      tolerance: bgEffect.tolerance ?? 28
+    });
   }
 
   return { canvas, width: canvasW, height: canvasH };
@@ -337,6 +660,7 @@ export async function processImageCanvas({
   flipH = false,
   flipV = false,
   backgroundColor = null, // e.g., '#ffffff' or 'transparent'
+  bgEffect = null,
   filters = { brightness: 100, contrast: 100, saturate: 100, grayscale: 0, blur: 0 },
   sharpen = false,
   mimeType = 'image/jpeg',
@@ -351,6 +675,7 @@ export async function processImageCanvas({
     flipH,
     flipV,
     backgroundColor,
+    bgEffect,
     filters,
     sharpen,
     mimeType
